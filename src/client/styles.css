@@ -927,7 +927,8 @@ body.is-drawing #scalebar {
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
   padding: 0 6px;
-  background: linear-gradient(color-mix(in srgb, var(--me) 55%, transparent), color-mix(in srgb, var(--me) 55%, transparent)) 0 88% / 100% 14px no-repeat;
+  background: linear-gradient(color-mix(in srgb, var(--me) 55%, transparent), color-mix(in srgb, var(--me) 55%, transparent)) 0
+    88% / 100% 14px no-repeat;
 }
 
 .run-stats {
@@ -1178,4 +1179,432 @@ body.is-drawing #scalebar {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Pencil practice: ruled margins frame a blank sheet, never the game world. */
+.workbook-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: start;
+  background: #eef5e9;
+  color: #253a37;
+  border: 1.5px solid #718d7b;
+  border-radius: 5px 14px 8px 9px;
+  cursor: pointer;
+}
+.workbook-entry:hover {
+  background: #e3eedc;
+}
+.workbook-entry:active {
+  transform: translateY(1px);
+}
+.workbook-entry b,
+.workbook-entry small {
+  display: block;
+}
+.workbook-entry small {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #516554;
+}
+.study-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  background: #f7e7ae;
+  border: 1px dashed #807756;
+  border-radius: 50%;
+  font: 700 26px/1 serif;
+  color: #305d53;
+}
+.study-arrow {
+  margin-inline-start: auto;
+  font-size: 24px;
+}
+.workbook {
+  --me: #247a69;
+  --me-ink: #fff;
+  position: fixed;
+  padding: 0;
+  border: 0;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 640px);
+  max-width: 100%;
+  max-height: 100dvh;
+  overflow: auto;
+  color: #263733;
+  background: #f6f2e7;
+  border-radius: 18px;
+  box-shadow: 0 12px 60px #171e2945;
+  overscroll-behavior: contain;
+}
+.workbook::backdrop {
+  background: #21302cd4;
+}
+.study-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(12px, 3vw, 24px);
+  gap: 8px;
+  text-align: start;
+}
+.study-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.study-head small,
+.study-note {
+  font: 650 11px/1.45 var(--font-ui);
+  color: #596b60;
+}
+.study-head small {
+  letter-spacing: 0.15em;
+  color: #246a58;
+}
+.study-head h2 {
+  margin: 2px 0;
+  font: 700 clamp(22px, 5vw, 32px) / 1.2 var(--font-hand);
+  letter-spacing: 0.03em;
+}
+.study-help {
+  margin: 0 2px 4px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.study-paper {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: clamp(180px, 32dvh, 350px);
+  border: 1.5px solid #889385;
+  border-radius: 5px;
+  background: #fffdf8;
+  box-shadow: 1px 2px 0 #b6b7a3;
+}
+.study-paper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.study-scale {
+  position: absolute;
+  bottom: 8px;
+  left: 10px;
+  height: 4px;
+  border: 1px solid #66726c;
+  border-top: 0;
+  pointer-events: none;
+}
+.study-scale::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  font-size: 10px;
+  color: #54645e;
+  white-space: nowrap;
+}
+.study-meter {
+  display: grid;
+  grid-template-columns: auto minmax(36px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.study-meter progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  accent-color: var(--me);
+  border: 0;
+  border-radius: 9px;
+  background: #d5dbcb;
+}
+.study-meter progress::-webkit-progress-bar {
+  background: #d5dbcb;
+  border-radius: 9px;
+}
+.study-meter progress::-webkit-progress-value {
+  background: var(--me);
+  border-radius: 9px;
+}
+.study-left {
+  min-width: 6.6em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.study-status {
+  margin: 0;
+  padding: 7px 10px;
+  background: #ede9da;
+  border-left: 3px solid #a89f80;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.study-status.is-capture {
+  background: #e0eddd;
+  border-color: #25765f;
+  color: #215c4a;
+}
+.study-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.study-mode,
+.pencil-switch {
+  display: inline-flex;
+  border: 1.5px solid #61776b;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.study-tab,
+.pencil-switch button {
+  min-height: 44px;
+  padding: 5px 11px;
+  border: 0;
+  background: #fffdf8;
+  color: #354b43;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+:is(.study-tab, .pencil-switch button)[aria-pressed='true'] {
+  background: #334b41;
+  color: white;
+}
+.study-hint {
+  font-size: 12px;
+  color: #54645e;
+  line-height: 1.4;
+  flex: 1 1 120px;
+}
+.study-controls,
+.study-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.study-dot {
+  width: 44px;
+  height: 44px;
+  border: 1px dashed #5d766b;
+  background: #fffdf8;
+  border-radius: 50%;
+  font-weight: 700;
+  cursor: pointer;
+}
+.study-dot:disabled {
+  opacity: 0.45;
+}
+.study-actions > .btn {
+  flex: 1;
+}
+.study-finish {
+  --btn: #246958;
+  --btn-ink: white;
+}
+.study-note {
+  margin-top: 3px;
+  font-weight: 500;
+}
+.has-result .study-status {
+  font-size: 18px;
+}
+.study-head .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.draw-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+}
+.draw-top :is(.crayon-progress, .draw-hint, .draw-preview) {
+  grid-column: 1/-1;
+}
+.draw-top .pencil-switch button {
+  font-size: 12px;
+  padding: 4px 7px;
+  min-height: 44px;
+}
+.run-replace {
+  margin: 0;
+  padding: 9px 12px;
+  background: #fff0c9;
+  border-left: 3px solid #bf8314;
+  font-size: 14px;
+  font-weight: 700;
+}
+.onboard {
+  place-items: safe center;
+}
+.run-screen {
+  overflow-y: auto;
+}
+.run-main {
+  min-height: min-content;
+}
+@media (max-width: 390px) {
+  .draw-num {
+    font-size: 25px;
+  }
+  .draw-of {
+    font-size: 11px;
+  }
+  .draw-top {
+    padding: 7px 9px;
+  }
+  .draw-hint {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) {
+  .workbook {
+    width: min(100%, 810px);
+  }
+  .study-frame {
+    grid-template-columns: minmax(180px, 1.2fr) minmax(150px, 1fr);
+    gap: 5px 12px;
+  }
+  .study-head,
+  .study-help,
+  .study-note {
+    grid-column: 1/-1;
+  }
+  .study-paper {
+    grid-column: 1;
+    grid-row: 3 / span 5;
+    height: 100%;
+    min-height: 156px;
+  }
+  .study-meter,
+  .study-status,
+  .study-tools,
+  .study-controls,
+  .study-actions {
+    grid-column: 2;
+  }
+  .study-frame {
+    padding: 8px 12px;
+  }
+  .study-tools {
+    gap: 4px;
+  }
+  .study-hint {
+    display: none;
+  }
+  .study-head h2 {
+    font-size: 22px;
+  }
+  .study-head small {
+    font-size: 9px;
+  }
+  .study-help,
+  .study-status {
+    font-size: 12px;
+  }
+  .study-controls,
+  .study-actions {
+    gap: 4px;
+  }
+  .study-controls span {
+    max-width: 6em;
+  }
+  .study-actions .btn {
+    font-size: 12px;
+    padding: 3px 6px;
+  }
+  .run-screen {
+    padding: 8px 18px;
+  }
+  .run-main {
+    gap: 4px;
+  }
+  .run-km {
+    font-size: 48px;
+  }
+  .run-stats {
+    display: flex;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .run-foot {
+    gap: 4px;
+  }
+  .btn-huge {
+    min-height: 46px;
+    font-size: 20px;
+  }
+  .run-actions {
+    gap: 4px;
+  }
+  .draw-top {
+    padding: 4px 8px;
+    gap: 2px;
+    max-width: 480px;
+  }
+  .draw-num {
+    font-size: 20px;
+  }
+  .draw-actions .btn {
+    min-height: 44px;
+  }
+  .draw-top .draw-hint {
+    font-size: 11px;
+  }
+  .draw-top .crayon-progress {
+    height: 6px;
+  }
+}
+@media (max-width: 520px) {
+  .workbook {
+    border-radius: 0;
+  }
+  .study-note {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+.field-ticket {
+  margin: 0;
+  border: 1px solid #b9b4a1;
+  border-radius: 7px 11px 6px 9px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.field-ticket canvas {
+  display: block;
+  width: 100%;
+  height: 90px;
+  object-fit: contain;
+}
+.field-ticket figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px dashed #b9b4a1;
+  padding: 5px 12px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.field-ticket b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }

@@ -1,10 +1,13 @@
 import { formatArea, formatKm } from '../shared/format.ts';
+import { fieldTicket, type FieldPrint } from './field-ticket.ts';
 import { dist } from '../shared/geometry.ts';
 import type { DrawResponse } from '../shared/types.ts';
 import { ApiError, api, setToken } from './api.ts';
 import { formatDuration, formatPace, lang, t } from './i18n.ts';
 import { refreshSubscription } from './notify.ts';
-import { S, onChange, setMe, sync } from './state.ts';
+import { pencilKey, readPencil } from './pencil-draft.ts';
+import { pencilSwitch, workbookButton } from './workbook.ts';
+import { S, emit, onChange, setMe, sync } from './state.ts';
 import { CRAYONS, append, closeSheet, colorPicker, h, icon, inkOn, openSheet, swatch, toast } from './ui.ts';
 
 const overlayRoot = () => document.getElementById('overlay-root')!;
@@ -53,11 +56,10 @@ export function showOnboarding(): void {
     { class: 'onboard-card' },
     h('h1', { class: 'wordmark wordmark-lg' }, t('appName')),
     h('p', { class: 'onboard-tagline' }, t('tagline')),
+    workbookButton(),
     h('ul', { class: 'rules' }, h('li', {}, t('rule1')), h('li', {}, t('rule2')), h('li', {}, t('rule3'))),
     form,
-    S.config?.login_provider
-      ? h('a', { class: 'text-link', href: '/auth/google/start' }, t('haveAccount'))
-      : null,
+    S.config?.login_provider ? h('a', { class: 'text-link', href: '/auth/google/start' }, t('haveAccount')) : null,
   );
   const root = h('div', { class: 'onboard' }, card);
   overlayRoot().append(root);
@@ -102,20 +104,28 @@ export function openRunScreen(): void {
   const actions = h('div', { class: 'run-actions' });
   const closeBtn = h('button', { type: 'button', class: 'icon-btn run-close', 'aria-label': t('close') }, '×');
   let confirming = false;
+  let submitting = false;
   let shownPhase = '';
 
   const screen = h(
     'section',
     { class: 'run-screen', role: 'dialog', 'aria-label': t('runTitle') },
     h('div', { class: 'run-head' }, h('h2', { class: 'wordmark' }, t('runTitle')), closeBtn),
-    h('div', { class: 'run-main' }, km, h('dl', { class: 'run-stats' }, h('dt', {}, t('elapsed')), time, h('dt', {}, t('pace')), pace), gps),
+    h(
+      'div',
+      { class: 'run-main' },
+      km,
+      h('dl', { class: 'run-stats' }, h('dt', {}, t('elapsed')), time, h('dt', {}, t('pace')), pace),
+      gps,
+    ),
     h('div', { class: 'run-foot' }, left, wake, actions),
   );
   runScreen = screen;
   overlayRoot().append(screen);
   screen.style.setProperty('--me', S.me?.color ?? CRAYONS[0]);
 
-  const button = (label: string, cls: string, onclick: () => void) => h('button', { type: 'button', class: `btn ${cls}`, onclick }, label);
+  const button = (label: string, cls: string, onclick: () => void) =>
+    h('button', { type: 'button', class: `btn ${cls}`, onclick }, label);
 
   const render = () => {
     const st = tr.state;
@@ -142,41 +152,70 @@ export function openRunScreen(): void {
     left.textContent = t('todayLeft', { km: formatKm(todayLeft, lang(), 1) });
 
     // Rebuild the buttons only when the phase changes, so the 1 s refresh never swallows a tap.
-    const phase = !st ? 'idle' : st.endedAt === null ? 'running' : confirming ? 'confirm' : 'unsent';
+    const phase = submitting ? 'sending' : !st ? 'idle' : st.endedAt === null ? 'running' : confirming ? 'confirm' : 'unsent';
     if (phase === shownPhase) return;
     shownPhase = phase;
+    if (submitting) {
+      actions.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      return;
+    }
     actions.replaceChildren();
+    const old = S.me?.pending_run;
+    if (old && st?.endedAt)
+      actions.append(h('p', { class: 'run-replace' }, t('pendingReplace', { km: formatKm(old.distance_km, lang()) })));
     if (!st) {
       actions.append(button(t('startRun'), 'btn-primary btn-huge', () => tr.start()));
     } else if (st.endedAt === null) {
-      actions.append(button(t('stopRun'), 'btn-stop btn-huge', () => {
-        confirming = true;
-        tr.stop();
-      }));
+      actions.append(
+        button(t('stopRun'), 'btn-stop btn-huge', () => {
+          confirming = true;
+          tr.stop();
+        }),
+      );
       if (S.config?.debug_tools) actions.append(button(t('debugAdd'), 'btn-ghost', () => tr.addDebugMeters(1000)));
     } else if (confirming) {
       actions.append(
         h('p', { class: 'run-confirm' }, t('confirmStop')),
-        h('div', { class: 'btn-row' }, button(t('keepRunning'), '', () => {
-          confirming = false;
-          tr.unstop();
-        }), button(t('finish'), 'btn-primary', submit)),
+        h(
+          'div',
+          { class: 'btn-row' },
+          button(t('keepRunning'), '', () => {
+            confirming = false;
+            tr.unstop();
+          }),
+          button(t(old ? 'confirmReplace' : 'finish'), 'btn-primary', submit),
+        ),
       );
     } else {
       actions.append(
         h('p', { class: 'run-confirm' }, t('unsent')),
-        h('div', { class: 'btn-row' }, button(t('discardRun'), '', () => tr.clear()), button(t('sendRun'), 'btn-primary', submit)),
+        h(
+          'div',
+          { class: 'btn-row' },
+          button(t('discardRun'), '', () => tr.clear()),
+          button(t(old ? 'confirmReplace' : 'sendRun'), 'btn-primary', submit),
+        ),
       );
     }
   };
 
   const submit = async () => {
     const st = tr.state;
-    if (!st || st.endedAt === null) return;
+    if (!st || st.endedAt === null || submitting) return;
+    submitting = true;
     confirming = false;
     actions.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
+      const previous = S.me?.pending_run;
+      const who = S.me?.id;
       const res = await api.recordRun(tr.km, st.startedAt, st.endedAt);
+      if (who && previous) {
+        try {
+          localStorage.removeItem(pencilKey(who, previous.id));
+        } catch {
+          /* optional draft */
+        }
+      }
       tr.clear();
       close();
       await sync();
@@ -188,6 +227,7 @@ export function openRunScreen(): void {
         close();
       }
       toast(errorText(err));
+      submitting = false;
       shownPhase = '';
       render();
     }
@@ -219,6 +259,33 @@ export function startDrawMode(): void {
   S.drawing = true;
   document.body.classList.add('is-drawing');
   const view = S.view;
+  const owner = S.me!.id;
+  const key = pencilKey(owner, run.id);
+  const startTip = view.myTip();
+  let committing = false;
+  let allowUnsavedExit = false;
+  const removeDraft = () => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* no storage */
+    }
+  };
+  const saveDraft = (): boolean => {
+    if (!view.draw || S.me?.id !== owner) return false;
+    const snap = view.toDraft(run!.id);
+    try {
+      if (snap) localStorage.setItem(key, JSON.stringify(snap));
+      else localStorage.removeItem(key);
+      allowUnsavedExit = false;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') saveDraft();
+  };
   const bar = document.getElementById('drawbar')!;
   bar.hidden = false;
   bar.style.setProperty('--me', S.me!.color);
@@ -234,24 +301,48 @@ export function startDrawMode(): void {
   const tool = (label: string, ic: Parameters<typeof icon>[0] | null, onclick: () => void) =>
     h('button', { type: 'button', class: 'btn btn-tool', onclick }, ic ? icon(ic) : null, label);
 
+  const modeSwitch = pencilSwitch('trace', (m) => {
+    if (!committing) {
+      view.pencilMode = m;
+      saveDraft();
+      render();
+    }
+  });
+  const laterBtn = tool(t('later'), null, () => {
+    if (committing) return;
+    if (!allowUnsavedExit && view.draw?.pts.length && !saveDraft()) {
+      allowUnsavedExit = true;
+      laterBtn.textContent = t('leaveAnyway');
+      toast(t('draftUnavailable'), 6000);
+      return;
+    }
+    exit();
+  });
+  laterBtn.title = t('laterSave');
+  const undoBtn = tool(t('undo'), 'undo', () => view.undo());
+  const clearBtn = tool(t('clear'), 'eraser', () => view.clearStroke());
+  const tipBtn = tool(t('goTip'), 'pin', () => view.focusDrawTip());
   bar.replaceChildren(
     h(
       'div',
       { class: 'draw-top' },
       h('div', { class: 'draw-remaining' }, h('span', { class: 'draw-label' }, t('left')), numLeft, numOf),
-      h('div', { class: 'crayon-progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, progress),
+      modeSwitch.root,
+      h(
+        'div',
+        {
+          class: 'crayon-progress',
+          role: 'progressbar',
+          'aria-label': t('practiceProgress'),
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+        },
+        progress,
+      ),
       hint,
       preview,
     ),
-    h(
-      'div',
-      { class: 'draw-actions' },
-      tool(t('later'), null, exit),
-      tool(t('goTip'), 'pin', () => view.focusDrawTip()),
-      tool(t('undo'), 'undo', () => view.undo()),
-      tool(t('clear'), 'eraser', () => view.clearStroke()),
-      commitBtn,
-    ),
+    h('div', { class: 'draw-actions' }, laterBtn, tipBtn, undoBtn, clearBtn, commitBtn),
   );
 
   const render = () => {
@@ -263,22 +354,44 @@ export function startDrawMode(): void {
     const pct = Math.round((1 - rem / d.distance) * 100);
     progress.style.width = `${pct}%`;
     progress.parentElement!.setAttribute('aria-valuenow', String(pct));
-    hint.textContent = view.drawReady ? t('ready') : d.pts.length === 0 ? t('hintStart') : t('hintTip');
+    hint.textContent = view.drawReady
+      ? t('ready')
+      : d.pts.length === 0
+        ? t('pencilStart')
+        : t(view.pencilMode === 'trace' ? 'hintTip' : 'pointHint');
+    modeSwitch.reflect(view.pencilMode);
+    modeSwitch.root.querySelectorAll('button').forEach((b) => (b.disabled = committing));
+    undoBtn.disabled = committing || !d.chunkEnds.length;
+    clearBtn.disabled = committing || (d.freeStart ? !d.pts.length : d.pts.length <= 1);
+    tipBtn.disabled = committing || !d.pts.length;
+    laterBtn.disabled = committing;
     preview.textContent = d.previewArea > 0 ? t('enclosing', { a: formatArea(d.previewArea, lang()) }) : '';
     preview.hidden = !preview.textContent;
-    commitBtn.disabled = !view.drawReady;
+    commitBtn.disabled = committing || !view.drawReady;
   };
 
   view.onDrawChange = render;
   view.startDraw(run.distance_km);
   if (view.draw?.freeStart && !view.focusMe(Math.max(2, run.distance_km))) view.fitContent();
+  try {
+    const saved = readPencil(localStorage.getItem(key), run.id, run.distance_km, startTip, S.halfKm);
+    if (saved) {
+      view.restoreDraft(saved);
+      if (saved.pts.length > 1) toast(t('savedDraft'));
+    }
+  } catch {
+    /* private mode */
+  }
+  view.onPencilRest = saveDraft;
+  document.addEventListener('visibilitychange', onHidden);
+  window.addEventListener('pagehide', saveDraft);
   render();
 
   // If someone takes our tip mid-drawing, the stroke no longer connects.
-  const startTip = view.myTip();
   const stopWatching = onChange(() => {
-    if (!S.drawing) return;
+    if (!S.drawing || committing) return;
     if (!S.me?.pending_run || S.me.pending_run.id !== run.id) {
+      removeDraft();
       toast(t('runGone'));
       exit();
       return;
@@ -286,6 +399,7 @@ export function startDrawMode(): void {
     const tip = view.myTip();
     const moved = (startTip === null) !== (tip === null) || (startTip && tip && dist(startTip, tip) > 1e-6);
     if (moved) {
+      removeDraft();
       toast(t('tipMoved'), 5000);
       exit();
       startDrawMode();
@@ -294,15 +408,23 @@ export function startDrawMode(): void {
 
   commitBtn.addEventListener('click', async () => {
     const d = view.draw;
-    if (!d || !view.drawReady) return;
-    commitBtn.disabled = true;
+    if (!d || !view.drawReady || committing) return;
+    committing = true;
+    view.inputLocked = true;
+    saveDraft();
+    render();
     try {
+      const print: FieldPrint = { line: d.pts, fill: d.preview, distance: run.distance_km };
       const res = await api.draw(run.id, d.pts);
+      removeDraft();
       exit();
-      await sync();
-      showResult(res);
+      if (S.me?.id === owner && S.me.pending_run?.id === run.id)
+        setMe({ ...S.me, pending_run: null, area_km2: res.area_km2, world_rank: res.world_rank });
+      await sync().catch(() => {});
+      showResult(res, print);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'tip_moved') {
+        removeDraft();
         toast(t('tipMoved'), 5000);
         exit();
         await sync();
@@ -310,42 +432,57 @@ export function startDrawMode(): void {
         return;
       }
       if (err instanceof ApiError && (err.code === 'run_expired' || err.code === 'run_used' || err.code === 'run_not_found')) {
+        removeDraft();
         toast(t('runGone'));
         exit();
         await sync();
         return;
       }
       toast(t('network'));
-      commitBtn.disabled = false;
+      committing = false;
+      view.inputLocked = false;
+      render();
     }
   });
 
   function exit() {
     stopWatching();
+    document.removeEventListener('visibilitychange', onHidden);
+    window.removeEventListener('pagehide', saveDraft);
+    view.onPencilRest = () => {};
     view.endDraw();
     view.onDrawChange = () => {};
     bar.hidden = true;
     bar.replaceChildren();
     document.body.classList.remove('is-drawing');
     S.drawing = false;
+    emit();
   }
 }
 
-function showResult(res: DrawResponse): void {
+function showResult(res: DrawResponse, print: FieldPrint): void {
   const me = S.me;
   const color = me?.color ?? CRAYONS[0];
   const sheet = openSheet(t('resultTitle'));
   sheet.body.style.setProperty('--me', color);
   append(
     sheet.body,
+    fieldTicket(print, color),
     res.gained_km2 > 0
       ? h('p', { class: 'result-gain' }, t('gained', { a: formatArea(res.gained_km2, lang()) }))
-      : h('p', { class: 'result-none' }, t('noLoop')),
+      : h(
+          'div',
+          {},
+          h('p', { class: 'result-none' }, t(print.fill.length ? 'noNewArea' : 'noLoop')),
+          h('p', { class: 'small muted' }, t('lineKept')),
+        ),
     res.took.length
       ? h(
           'ul',
           { class: 'result-took' },
-          ...res.took.map((x) => h('li', {}, swatch(x.color, 'sm'), t('tookFrom', { name: x.nickname, a: formatArea(x.area_km2, lang()) }))),
+          ...res.took.map((x) =>
+            h('li', {}, swatch(x.color, 'sm'), t('tookFrom', { name: x.nickname, a: formatArea(x.area_km2, lang()) })),
+          ),
         )
       : null,
     h(
@@ -354,7 +491,16 @@ function showResult(res: DrawResponse): void {
       t('total', { a: formatArea(res.area_km2, lang()) }),
       res.world_rank ? h('span', { class: 'chip' }, t('worldRank', { n: res.world_rank })) : null,
     ),
-    h('button', { type: 'button', class: 'btn btn-primary btn-block', style: `--btn:${color};--btn-ink:${inkOn(color)}`, onclick: () => sheet.close() }, t('ok')),
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn btn-primary btn-block',
+        style: `--btn:${color};--btn-ink:${inkOn(color)}`,
+        onclick: () => sheet.close(),
+      },
+      t('ok'),
+    ),
   );
   if (!me || !S.view.focusPlayer(me.id)) S.view.focusMe();
 }

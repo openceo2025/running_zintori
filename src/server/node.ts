@@ -31,7 +31,7 @@ root.use(
 root.get('*', serveStatic({ path: join(staticDir, 'index.html') }));
 
 const port = Number(env.PORT ?? 8787);
-serve({ fetch: root.fetch, port }, (info) => {
+serve({ fetch: root.fetch, port, hostname:env.HASHIRIGAKI_LISTEN_HOST || undefined }, (info) => {
   console.log(`Hashirigaki is listening on http://localhost:${info.port}`);
   if (!cfg.vapid) console.log('Push notifications are off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (npm run gen:vapid).');
   if (!cfg.google) console.log('Sign-in is off: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.');

@@ -1,3 +1,4 @@
+import { workbookButton } from './workbook.ts';
 import { formatArea, formatKm } from '../shared/format.ts';
 import { CLASS_COUNT, type EventItem, type Lang, type PublicPlayer, type RankingResponse } from '../shared/types.ts';
 import { api } from './api.ts';
@@ -176,6 +177,7 @@ export function openSettings(rerender: () => void): void {
   const section = (title: string, ...children: (Node | null)[]) =>
     h('section', { class: 'settings-section' }, h('h3', { class: 'settings-title' }, title), ...children);
 
+  sheet.body.append(workbookButton());
   if (me) {
     let color = me.color;
     const nick = h('input', { id: 'settings-nick', class: 'field', maxlength: 20, value: me.nickname, autocomplete: 'nickname' });

@@ -135,7 +135,7 @@ export function openSheet(title: string, opts: { onClose?: () => void; wide?: bo
     document.removeEventListener('keydown', onKey);
     opts.onClose?.();
   };
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('dialog[open]') && close();
   document.addEventListener('keydown', onKey);
   scrim.addEventListener('click', close);
   closeBtn.addEventListener('click', close);
